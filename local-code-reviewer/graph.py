@@ -61,7 +61,12 @@ SEVERITY_RANK = {
 
 def _get_llm() -> ChatOpenAI:
     settings = get_settings()
-    return ChatOpenAI(model=settings.openai_model, temperature=0)
+    return ChatOpenAI(
+        model=settings.azure_openai_deployment_name,
+        base_url=settings.azure_openai_base_url,
+        api_key=settings.azure_openai_api_key,
+        temperature=0,
+    )
 
 
 def _message_content_to_text(content: Any) -> str:
@@ -268,9 +273,63 @@ def _count_by_field(findings: List[Finding], field_name: str) -> Dict[str, int]:
     return dict(counter)
 
 
+def _build_error_report(state: ReviewState, generated_at: str) -> str:
+    files_count = len(state.get("files", []))
+    selected_files_count = len(state.get("selected_files", []))
+    error = state.get("error") or "Error no especificado."
+
+    return f"""# Code Review Report
+
+## 1. Resumen del proyecto
+
+No se pudo completar la revision del proyecto porque el flujo detecto un error antes de revisar archivos.
+
+- Fecha de generacion: {generated_at}
+- Ruta revisada: {state.get("project_path", "")}
+- Modo de revision: {state.get("mode", "")}
+- Numero de archivos encontrados: {files_count}
+- Numero de archivos revisados: {selected_files_count}
+
+## 2. Resumen ejecutivo
+
+La revision se detuvo de forma anticipada para evitar ejecutar nodos innecesarios despues de detectar un error.
+
+Error detectado:
+
+```text
+{error}
+```
+
+## 3. Hallazgos prioritarios
+
+- No se generaron hallazgos de codigo porque no se pudo completar la lectura del proyecto.
+
+## 4. Hallazgos por archivo
+
+- No hay archivos revisados.
+
+## 5. Recomendaciones generales
+
+- Corrige el error indicado y vuelve a ejecutar el agente.
+- Verifica que la ruta exista y apunte a una carpeta local.
+- Si el problema esta relacionado con permisos, ejecuta el programa desde una terminal con acceso a esa ruta.
+
+## 6. Proximos pasos
+
+1. Corrige la ruta o la condicion que produjo el error.
+2. Ejecuta de nuevo el agente con el mismo modo de revision.
+"""
+
+
 def generate_report(state: ReviewState) -> ReviewState:
     prioritized_findings = state.get("prioritized_findings", [])
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    if state.get("error"):
+        final_report = _build_error_report(state, generated_at)
+        report_path = save_markdown_report(final_report)
+        return {"final_report": final_report, "report_path": report_path}
+
     report_context = {
         "generated_at": generated_at,
         "project_path": state.get("project_path", ""),

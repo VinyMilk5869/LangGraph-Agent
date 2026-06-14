@@ -7,21 +7,32 @@ from pydantic import BaseModel
 
 
 REQUIRED_ENV_VARS = [
-    "OPENAI_API_KEY",
-    "OPENAI_MODEL",
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_OPENAI_ENDPOINT",
+    "AZURE_OPENAI_DEPLOYMENT_NAME",
     "LANGSMITH_TRACING",
     "LANGSMITH_API_KEY",
     "LANGSMITH_PROJECT",
+    "LANGSMITH_ENDPOINT",
 ]
 
 
 class Settings(BaseModel):
-    openai_api_key: str
-    openai_model: str
+    azure_openai_api_key: str
+    azure_openai_endpoint: str
+    azure_openai_deployment_name: str
     langsmith_tracing: str
     langsmith_api_key: str
     langsmith_project: str
-    langsmith_endpoint: Optional[str] = None
+    langsmith_endpoint: str
+    langsmith_workspace_id: Optional[str] = None
+
+    @property
+    def azure_openai_base_url(self) -> str:
+        endpoint = self.azure_openai_endpoint.rstrip("/")
+        if endpoint.endswith("/openai/v1"):
+            return endpoint + "/"
+        return endpoint + "/openai/v1/"
 
 
 @lru_cache(maxsize=1)
@@ -37,10 +48,12 @@ def get_settings() -> Settings:
         )
 
     return Settings(
-        openai_api_key=os.environ["OPENAI_API_KEY"],
-        openai_model=os.environ["OPENAI_MODEL"],
+        azure_openai_api_key=os.environ["AZURE_OPENAI_API_KEY"],
+        azure_openai_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
+        azure_openai_deployment_name=os.environ["AZURE_OPENAI_DEPLOYMENT_NAME"],
         langsmith_tracing=os.environ["LANGSMITH_TRACING"],
         langsmith_api_key=os.environ["LANGSMITH_API_KEY"],
         langsmith_project=os.environ["LANGSMITH_PROJECT"],
-        langsmith_endpoint=os.environ.get("LANGSMITH_ENDPOINT") or None,
+        langsmith_endpoint=os.environ["LANGSMITH_ENDPOINT"],
+        langsmith_workspace_id=os.environ.get("LANGSMITH_WORKSPACE_ID") or None,
     )
